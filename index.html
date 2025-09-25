@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Calcolatore esposizione — Lux / Luminanza → Diaframma</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#9ad3bc;--muted:#99a4b2;--glass: rgba(255,255,255,0.04)}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{background:linear-gradient(180deg,#071028 0%, #071227 60%);color:#e6eef6;display:flex;align-items:center;justify-content:center;padding:20px}
+    .wrap{max-width:980px;width:100%}
+    header{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+    h1{font-size:18px;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+    .card{background:var(--card);border-radius:14px;padding:18px;box-shadow:0 6px 18px rgba(2,6,23,0.7);backdrop-filter: blur(6px)}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    label{font-size:13px;color:var(--muted)}
+    input,select{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit;font-size:15px}
+    .col{flex:1;min-width:160px}
+    .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:12px}
+    .btn{padding:10px 14px;border-radius:10px;border:none;background:linear-gradient(90deg,var(--accent),#70bfa6);color:#05323b;font-weight:700}
+    .small{font-size:12px;color:var(--muted)}
+    .result{margin-top:12px;padding:12px;border-radius:10px;background:linear-gradient(180deg,rgba(154,211,188,0.06),rgba(154,211,188,0.03));color:#e6eef6}
+    .muted-2{color:#c6d7df;font-size:13px}
+    footer{margin-top:10px;color:var(--muted);font-size:12px}
+    .row-center{display:flex;gap:8px;align-items:center}
+    .inline{display:inline-block}
+    @media (max-width:520px){h1{font-size:16px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="1" y="3" width="22" height="18" rx="3" stroke="#9ad3bc" stroke-width="1.2"/><circle cx="12" cy="12" r="3.2" stroke="#9ad3bc" stroke-width="1.1"/></svg>
+      <div>
+        <h1>Calcolatore esposizione (Lux / Luminanza → f-stop)</h1>
+        <p class="lead">Inserisci illuminamento (lux) o luminanza (cd/m²), tempo e ISO — l'app calcola l'apertura (N) usando C o K.</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="row">
+        <div class="col">
+          <label>Modalità di misura</label>
+          <select id="mode">
+            <option value="incident">Luce incidente (lux) — costante C</option>
+            <option value="reflected">Luce riflessa (cd/m²) — costante K</option>
+          </select>
+        </div>
+
+        <div class="col" id="inputE">
+          <label>Illuminamento E (lux)</label>
+          <input id="E" inputmode="decimal" placeholder="es. 500" />
+        </div>
+
+        <div class="col" id="inputL" style="display:none">
+          <label>Luminanza L (cd/m²)</label>
+          <input id="L" inputmode="decimal" placeholder="es. 50" />
+        </div>
+
+        <div class="col">
+          <label>Tempo di esposizione (s)</label>
+          <input id="t" placeholder="es. 1/50 o 0.02" />
+          <div class="small">Puoi usare frazioni come <code>1/125</code>.</div>
+        </div>
+
+        <div class="col">
+          <label>ISO</label>
+          <input id="iso" type="number" value="100" min="1" />
+        </div>
+
+        <div class="col">
+          <label>Costante (C o K)</label>
+          <input id="constVal" value="250" />
+          <div class="small">Valori standard: C ≈ 250 (incidente), K ≈ 12.5 (riflessa). Puoi modificarla.</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="calc">Calcola f-stop</button>
+        <button class="btn" id="nearest">Trova f-stop standard</button>
+        <button class="btn" id="copy">Copia risultato</button>
+        <button class="btn" id="reset">Reset</button>
+      </div>
+
+      <div class="result" id="result" aria-live="polite">
+        <div class="muted-2">Risultato: <strong id="fval">—</strong></div>
+        <div class="small" id="extras"></div>
+      </div>
+
+      <div style="margin-top:12px" class="small muted-2">
+        <strong>Formule usate</strong>: <br>
+        Luce incidente: <code>N = sqrt((E · t · S) / C)</code><br>
+        Luce riflessa: <code>N = sqrt((L · t · S) / K)</code>
+      </div>
+
+      <footer>
+        <div class="row-center" style="margin-top:8px">
+          <div class="small">Creato per mobile — salva la pagina per un accesso rapido.</div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const modeEl = document.getElementById('mode');
+  const inputE = document.getElementById('inputE');
+  const inputL = document.getElementById('inputL');
+  const E = document.getElementById('E');
+  const L = document.getElementById('L');
+  const t = document.getElementById('t');
+  const iso = document.getElementById('iso');
+  const constVal = document.getElementById('constVal');
+  const fval = document.getElementById('fval');
+  const extras = document.getElementById('extras');
+
+  function parseTime(str){
+    if(!str) return NaN;
+    str = str.trim();
+    if(str.includes('/')){
+      const parts = str.split('/').map(s=>s.trim());
+      const num = parseFloat(parts[0]);
+      const den = parseFloat(parts[1]);
+      if(isFinite(num) && isFinite(den) && den!==0) return num/den;
+      return NaN;
+    }
+    const v = parseFloat(str);
+    return isFinite(v)?v:NaN;
+  }
+
+  function calc(){
+    const mode = modeEl.value;
+    const S = Number(iso.value);
+    const Ck = Number(constVal.value);
+    const tt = parseTime(t.value);
+    if(!isFinite(S) || S<=0){alert('Inserisci un ISO valido');return}
+    if(!isFinite(tt) || tt<=0){alert('Inserisci un tempo valido (es. 1/50 o 0.02)');return}
+    if(!isFinite(Ck) || Ck<=0){alert('Inserisci un valore valido per C/K');return}
+
+    if(mode === 'incident'){
+      const Ev = Number(E.value);
+      if(!isFinite(Ev) || Ev<=0){alert('Inserisci un valore lux valido');return}
+      const N = Math.sqrt((Ev * tt * S) / Ck);
+      display(N, {mode:'incident',value:Ev});
+    } else {
+      const Lv = Number(L.value);
+      if(!isFinite(Lv) || Lv<=0){alert('Inserisci un valore luminanza valido');return}
+      const N = Math.sqrt((Lv * tt * S) / Ck);
+      display(N, {mode:'reflected',value:Lv});
+    }
+  }
+
+  function display(N, meta){
+    if(!isFinite(N) || N<=0){fval.textContent='—';extras.textContent='Impossibile calcolare';return}
+    const Nround = Math.round(N*100)/100;
+    fval.textContent = `f/${Nround}`;
+
+    const stops = Math.log2(N*N); // not directly useful but keep for internal
+    const nearest = nearestStandardF(N);
+    extras.innerHTML = `Numero f calcolato: <strong>f/${Nround}</strong>. <br>Valore standard più vicino: <strong>f/${nearest}</strong>.`;
+  }
+
+  function nearestStandardF(N){
+    const std = [1,1.4,2,2.8,4,5.6,8,11,16,22,32,45,64];
+    let best = std[0], bestDiff = Math.abs(std[0]-N);
+    for(let s of std){
+      const d = Math.abs(s-N);
+      if(d < bestDiff){best = s; bestDiff = d}
+    }
+    return best;
+  }
+
+  function copyResult(){
+    const txt = fval.textContent || '';
+    if(!txt || txt==='—'){alert('Calcola prima il risultato');return}
+    navigator.clipboard && navigator.clipboard.writeText(txt).then(()=>{
+      alert('Risultato copiato: '+txt);
+    }).catch(()=>{alert('Impossibile copiare (browser non supportato)')});
+  }
+
+  function resetAll(){
+    E.value='';L.value='';t.value='1/50';iso.value='100';modeEl.value='incident';constVal.value='250';
+    inputE.style.display='block';inputL.style.display='none';fval.textContent='—';extras.textContent='';
+  }
+
+  modeEl.addEventListener('change', ()=>{
+    if(modeEl.value === 'incident'){
+      inputE.style.display='block';inputL.style.display='none';constVal.value='250';
+    } else {
+      inputE.style.display='none';inputL.style.display='block';constVal.value='12.5';
+    }
+  });
+
+  document.getElementById('calc').addEventListener('click', calc);
+  document.getElementById('copy').addEventListener('click', copyResult);
+  document.getElementById('reset').addEventListener('click', resetAll);
+  document.getElementById('nearest').addEventListener('click', ()=>{
+    const txt = fval.textContent;
+    if(!txt || txt==='—'){alert('Calcola prima');return}
+    const curr = parseFloat(txt.replace('f/',''));
+    const nearest = nearestStandardF(curr);
+    alert('Il f-stop standard più vicino a f/'+curr+' è f/'+nearest);
+  });
+
+  // initial
+  resetAll();
+})();
+</script>
+</body>
+</html>
